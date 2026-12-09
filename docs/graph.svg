@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="700" viewBox="0 0 880 700" role="img" aria-label="LangGraph agent">
+<title>Secure Knowledge Assistant agent graph</title>
+<style>
+  text { font-family: Segoe UI, Arial, sans-serif; fill: #1c1917; }
+  .box { fill: #f5f3ff; stroke: #5b4b8a; stroke-width: 1.6; }
+  .term { fill: #efeaff; stroke: #5b4b8a; stroke-width: 1.6; }
+  .edge { stroke: #44403c; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+  .lbl { font-size: 12px; fill: #44403c; }
+  .node { font-size: 15px; }
+</style>
+<defs>
+  <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+    <path d="M0,0 L8,3 L0,6 Z" fill="#44403c"/>
+  </marker>
+</defs>
+<path class="edge" d="M420,58 L420,86"/>
+<path class="edge" d="M420,134 L420,182"/>
+<text class="lbl" x="432" y="168">knowledge question</text>
+<path class="edge" d="M500,114 C820,114 840,300 782,469"/>
+<text class="lbl" x="640" y="108">out of scope</text>
+<path class="edge" d="M420,230 L420,286"/>
+<path class="edge" d="M420,334 L420,400"/>
+<text class="lbl" x="432" y="372">relevant</text>
+<path class="edge" d="M500,314 L618,314"/>
+<text class="lbl" x="508" y="306">weak, first try</text>
+<path class="edge" d="M700,334 C760,380 760,250 500,210"/>
+<path class="edge" d="M500,330 C560,400 620,430 680,470"/>
+<text class="lbl" x="520" y="430">weak, already rewritten</text>
+<path class="edge" d="M420,448 L420,494"/>
+<path class="edge" d="M420,542 L420,602"/>
+<text class="lbl" x="432" y="582">citations valid</text>
+<path class="edge" d="M500,522 L618,490"/>
+<text class="lbl" x="508" y="540">missing or invalid citation</text>
+<path class="edge" d="M660,490 C540,560 480,590 420,602"/>
+<rect class="term" x="340" y="16" width="160" height="42" rx="18"/>
+<text class="node" x="420" y="42" text-anchor="middle">start</text>
+<rect class="box" x="340" y="92" width="160" height="42" rx="6"/>
+<text class="node" x="420" y="118" text-anchor="middle">route</text>
+<rect class="box" x="340" y="188" width="160" height="42" rx="6"/>
+<text class="node" x="420" y="214" text-anchor="middle">retrieve</text>
+<rect class="box" x="340" y="292" width="160" height="42" rx="6"/>
+<text class="node" x="420" y="318" text-anchor="middle">grade</text>
+<rect class="box" x="620" y="292" width="160" height="42" rx="6"/>
+<text class="node" x="700" y="318" text-anchor="middle">rewrite</text>
+<rect class="box" x="340" y="406" width="160" height="42" rx="6"/>
+<text class="node" x="420" y="432" text-anchor="middle">generate</text>
+<rect class="box" x="340" y="500" width="160" height="42" rx="6"/>
+<text class="node" x="420" y="526" text-anchor="middle">cite_check</text>
+<rect class="box" x="620" y="448" width="160" height="42" rx="6"/>
+<text class="node" x="700" y="474" text-anchor="middle">refuse</text>
+<rect class="term" x="340" y="608" width="160" height="42" rx="18"/>
+<text class="node" x="420" y="634" text-anchor="middle">end</text>
+</svg>

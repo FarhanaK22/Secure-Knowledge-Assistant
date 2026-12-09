@@ -1,0 +1,73 @@
+# Start everything with: docker compose up --build
+# Prerequisite: data/api_keys.yaml (see README, "Create API keys").
+
+x-ska-env: &ska-env
+  # Indexes ./docs (mounted below). Set SKA_DOCS_DIR in .env to use another folder.
+  SKA_DOCS_DIR: /app/docs
+  SKA_KEYS_FILE: /app/data/api_keys.yaml
+  SKA_CHROMA_DIR: /app/storage/chroma
+  SKA_AUDIT_LOG: /app/logs/audit.jsonl
+  OLLAMA_BASE_URL: http://ollama:11434
+  SKA_LLM_MODEL: ${SKA_LLM_MODEL:-gemma4:e2b}
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # One-shot job: downloads the LLM into the ollama volume.
+  ollama-pull:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "${SKA_LLM_MODEL:-gemma4:e2b}"]
+    restart: "no"
+    healthcheck:
+      disable: true
+
+  # One-shot job: chunks, embeds and indexes the documents.
+  ingest:
+    build: .
+    command: ["python", "-m", "ska.ingest.build_index"]
+    environment: *ska-env
+    volumes:
+      - ./docs:/app/docs:ro
+      - ./data:/app/data:ro
+      - chroma_data:/app/storage
+    restart: "no"
+    healthcheck:
+      disable: true
+
+  # REST API (POST /ask) and MCP over streamable HTTP (/mcp) in one process.
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      ingest:
+        condition: service_completed_successfully
+      ollama-pull:
+        condition: service_completed_successfully
+    environment: *ska-env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./docs:/app/docs:ro
+      - ./data:/app/data:ro
+      - chroma_data:/app/storage
+      - audit_logs:/app/logs
+
+volumes:
+  ollama_models:
+  chroma_data:
+  audit_logs:

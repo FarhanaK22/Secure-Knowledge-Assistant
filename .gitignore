@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+*.egg-info/
+
+# Local runtime state
+storage/
+logs/
+# Empty leftover if a shell command named "ollama" was redirected here
+/ollama
+
+# Real API-key hashes never go in the repo
+data/api_keys.yaml

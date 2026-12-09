@@ -1,0 +1,54 @@
+"""Permission-aware retrieval: vector search, then cross-encoder rerank."""
+
+from __future__ import annotations
+
+from ska.backends import Embedder, Reranker
+from ska.models import Chunk, Principal, RetrievedChunk
+from ska.retrieval.store import VectorStore
+from ska.security.acl import allowed_teams, can_view
+
+
+class SecureRetriever:
+    """Every method requires a ``Principal``; there is no unfiltered path."""
+
+    def __init__(
+        self,
+        store: VectorStore,
+        embedder: Embedder,
+        reranker: Reranker,
+        candidates: int = 20,
+    ) -> None:
+        self._store = store
+        self._embedder = embedder
+        self._reranker = reranker
+        self._candidates = candidates
+
+    def search(
+        self, principal: Principal, query: str, top_k: int = 5
+    ) -> list[RetrievedChunk]:
+        allowed = allowed_teams(principal)
+        # 1. The team filter is applied inside the vector query, before ranking.
+        candidates = self._store.query(
+            self._embedder.embed_query(query), allowed, self._candidates
+        )
+        # 2. Defence in depth: drop anything not visible, even if the store erred.
+        candidates = [c for c in candidates if can_view(principal, c.team)]
+        if not candidates:
+            return []
+        scores = self._reranker.score(query, [c.embedding_text() for c in candidates])
+        ranked = sorted(
+            (RetrievedChunk(chunk=c, score=s) for c, s in zip(candidates, scores)),
+            key=lambda r: r.score,
+            reverse=True,
+        )
+        return ranked[: max(top_k, 0)]
+
+    def get_section(
+        self, principal: Principal, doc_id: str, section_id: str
+    ) -> list[Chunk]:
+        """Chunks of a section; empty when restricted or missing (same result)."""
+        chunks = self._store.get_section(allowed_teams(principal), doc_id, section_id)
+        return [c for c in chunks if can_view(principal, c.team)]
+
+    def list_documents(self, principal: Principal):
+        return self._store.list_documents(allowed_teams(principal))
