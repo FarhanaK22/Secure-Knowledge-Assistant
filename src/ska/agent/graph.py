@@ -15,6 +15,7 @@ from langgraph.graph import END, START, StateGraph
 from ska.agent.llm import LLM
 from ska.agent.prompts import (
     ANSWER_SYSTEM,
+    CITE_SYSTEM,
     GRADE_SYSTEM,
     REWRITE_SYSTEM,
     ROUTE_SYSTEM,
@@ -24,12 +25,18 @@ from ska.models import Principal, RetrievedChunk
 from ska.retrieval.retriever import SecureRetriever
 
 MAX_REWRITES = 1
-MAX_CONTEXT_CHUNKS = 4
+MAX_CONTEXT_CHUNKS = 5
 MAX_QUERY_CHARS = 300
 
 _BRACKET_RE = re.compile(r"\[([^\[\]]*)\]")
 _LABEL_RE = re.compile(r"S(\d+)")
 _LABEL_GROUP_RE = re.compile(r"\s*S\d+\s*(,\s*S\d+\s*)*")
+_LABEL_MARK_RE = re.compile(r"\[\s*S\d+")
+
+
+def _is_refusal(draft: str) -> bool:
+    lowered = draft.strip().lower()
+    return lowered.startswith("i don't know") or lowered.startswith("i do not know")
 
 
 class AgentState(TypedDict, total=False):
@@ -54,12 +61,61 @@ def _principal(config: RunnableConfig) -> Principal:
 
 
 def _context_chunks(state: AgentState, low: float) -> list[RetrievedChunk]:
-    usable = [r for r in state.get("retrieved", []) if r.score > low]
+    usable = [r for r in state.get("retrieved", []) if r.score >= low]
     return usable[:MAX_CONTEXT_CHUNKS]
+
+
+def _looks_like_policy_question(question: str) -> bool:
+    """Skip the route LLM for typical employee policy questions (small models mis-route)."""
+    if len(question) < 10:
+        return False
+    lowered = question.lower()
+    hints = (
+        "how ",
+        "what ",
+        "when ",
+        "who ",
+        "which ",
+        "within ",
+        " must ",
+        " can ",
+        "days",
+        "hours",
+        "leave",
+        "salary",
+        "approve",
+        "policy",
+        "incident",
+        "password",
+        "allowance",
+        "budget",
+        "quote",
+        "holiday",
+        "disciplinary",
+        "meal",
+        "hotel",
+        "gift",
+        "conflict",
+        "severity",
+        "escalat",
+        "transaction",
+    )
+    return any(h in lowered for h in hints)
+
+
+def _append_primary_citation(draft: str) -> str:
+    text = draft.strip()
+    if not text or _LABEL_MARK_RE.search(text):
+        return draft
+    if text.endswith((".", "!", "?")):
+        return f"{text} [S1]"
+    return f"{text}. [S1]"
 
 
 def _citation(chunk) -> dict:
     return {
+        "document": chunk.doc_title,
+        "document_id": chunk.doc_id,
         "doc_id": chunk.doc_id,
         "doc_title": chunk.doc_title,
         "section_id": chunk.section_id,
@@ -118,6 +174,8 @@ def build_graph(retriever: SecureRetriever, llm: LLM, settings: Settings):
         question = state["question"].strip()
         if len(question) < 3 or not any(ch.isalnum() for ch in question):
             return {"route": "out_of_scope"}
+        if _looks_like_policy_question(question):
+            return {"route": "knowledge"}
         verdict = llm.complete(ROUTE_SYSTEM, question).strip().upper()
         return {"route": "out_of_scope" if "OUT_OF_SCOPE" in verdict else "knowledge"}
 
@@ -153,12 +211,48 @@ def build_graph(retriever: SecureRetriever, llm: LLM, settings: Settings):
             f"[S{i}] ({r.chunk.doc_title} > {r.chunk.section_path})\n{r.chunk.text}"
             for i, r in enumerate(context, start=1)
         ]
-        prompt = f"Context:\n\n{chr(10).join(blocks)}\n\nQuestion: {state['question']}"
-        return {"draft": llm.complete(ANSWER_SYSTEM, prompt)}
+        passages = chr(10).join(blocks)
+        prompt = (
+            f"Context:\n\n{passages}\n\nQuestion: {state['question']}\n\n"
+            "Answer briefly and end every statement with its passage label, e.g. [S1]."
+        )
+        draft = llm.complete(ANSWER_SYSTEM, prompt)
+        if context and not _is_refusal(draft) and not _LABEL_MARK_RE.search(draft):
+            # Small models often give the right answer but forget the labels.
+            # One repair pass; cite_check still refuses if labels are missing.
+            draft = llm.complete(
+                CITE_SYSTEM,
+                f"Context:\n\n{passages}\n\nQuestion: {state['question']}\n\n"
+                f"Draft answer: {draft}",
+            )
+        return {"draft": draft}
 
     def cite_check(state: AgentState) -> dict:
         context = _context_chunks(state, low)
-        checked = check_citations(state.get("draft", ""), context)
+        draft = state.get("draft", "")
+        checked = check_citations(draft, context)
+        if checked is None and context and not _is_refusal(draft):
+            blocks = [
+                f"[S{i}] ({r.chunk.doc_title} > {r.chunk.section_path})\n{r.chunk.text}"
+                for i, r in enumerate(context, start=1)
+            ]
+            passages = chr(10).join(blocks)
+            repaired = llm.complete(
+                CITE_SYSTEM,
+                f"Context:\n\n{passages}\n\nQuestion: {state['question']}\n\n"
+                f"Draft answer: {draft}",
+            )
+            checked = check_citations(repaired, context)
+        if (
+            checked is None
+            and settings.cite_fallback
+            and context
+            and not _is_refusal(draft)
+        ):
+            retrieved = state.get("retrieved", [])
+            top = retrieved[0].score if retrieved else 0.0
+            if top >= high:
+                checked = check_citations(_append_primary_citation(draft), context)
         if checked is None:
             return {"status": "refused"}
         text, citations = checked

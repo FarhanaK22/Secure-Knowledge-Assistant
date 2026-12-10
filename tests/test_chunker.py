@@ -72,7 +72,12 @@ def test_manifest_rejects_duplicate_ids(tmp_path):
         load_manifest(manifest, tmp_path)
 
 
-def test_sample_manifest_loads(settings):
-    docs = load_manifest(settings.manifest_path, settings.docs_dir)
-    assert len(docs) == 12
-    assert {d.team for d in docs} == {"hr", "finance", "engineering", "general"}
+def test_production_corpus_loads_from_front_matter():
+    from pathlib import Path
+
+    from ska.ingest.loader import load_front_matter_docs
+
+    root = Path(__file__).resolve().parents[1] / "sample_docs"
+    docs = load_front_matter_docs(root)
+    assert len(docs) == 11
+    assert {d.team for d in docs} == {"general", "hr", "finance"}

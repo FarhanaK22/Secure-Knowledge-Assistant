@@ -22,18 +22,21 @@ from ska.retrieval.store import VectorStore  # noqa: E402
 from ska.security.auth import KeyStore, hash_key  # noqa: E402
 from ska.service import KnowledgeService  # noqa: E402
 
-SAMPLE_DOCS = ROOT / "data" / "sample_docs"
+CORPUS = ROOT / "sample_docs"
 
 HR_KEY = "ska_test_key_for_hr_team_000000000000"
 FIN_KEY = "ska_test_key_for_finance_team_00000000"
-ENG_KEY = "ska_test_key_for_engineering_00000000"
+GENERAL_KEY = "ska_test_key_for_general_team_0000000"
 
 
 class FakeLLM:
     """Scripted LLM: answers by prompt type and records every call."""
 
-    def __init__(self, *, route="KNOWLEDGE", grade="YES", rewrite=None, answer=None):
+    def __init__(
+        self, *, route="KNOWLEDGE", grade="YES", rewrite=None, answer=None, cited=None
+    ):
         self.route = route
+        self.cited = cited
         self.grade = grade
         self.rewrite = rewrite
         self.answer = answer or "The answer is in the policy [S1]."
@@ -49,6 +52,8 @@ class FakeLLM:
             return self.rewrite if self.rewrite is not None else user
         if system == prompts.ANSWER_SYSTEM:
             return self.answer
+        if system == prompts.CITE_SYSTEM:
+            return self.cited if self.cited is not None else self.answer
         raise AssertionError("unexpected prompt")
 
     def count(self, system: str) -> int:
@@ -61,11 +66,12 @@ class FakeLLM:
 @pytest.fixture()
 def settings(tmp_path) -> Settings:
     return Settings(
-        docs_dir=SAMPLE_DOCS,
-        manifest_path=SAMPLE_DOCS / "manifest.yaml",
+        docs_dir=CORPUS,
+        manifest_path=CORPUS / "manifest.yaml",
         keys_file=tmp_path / "keys.yaml",
         chroma_dir=tmp_path / "chroma",
         audit_log=tmp_path / "audit.jsonl",
+        sqlite_path=tmp_path / "ska.sqlite",
         ollama_base_url="http://unused",
         llm_model="unused",
         embedding_model="unused",
@@ -75,6 +81,7 @@ def settings(tmp_path) -> Settings:
         top_k=5,
         relevance_high=0.5,
         relevance_low=0.05,
+        cite_fallback=False,
     )
 
 
@@ -93,7 +100,7 @@ def keystore() -> KeyStore:
         [
             ("hr-alice", "hr", hash_key(HR_KEY)),
             ("fin-bob", "finance", hash_key(FIN_KEY)),
-            ("eng-carol", "engineering", hash_key(ENG_KEY)),
+            ("general-carol", "general", hash_key(GENERAL_KEY)),
         ]
     )
 
@@ -118,7 +125,7 @@ def make_service(settings, retriever, keystore):
             keystore=keystore,
             retriever=retriever,
             graph=build_graph(retriever, llm, settings),
-            audit_log=audit.AuditLogger(settings.audit_log),
+            audit_log=audit.AuditLogger(settings.audit_log, settings.sqlite_path),
         )
 
     return _make

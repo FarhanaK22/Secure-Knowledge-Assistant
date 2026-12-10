@@ -49,14 +49,18 @@ def test_team_comes_from_the_key(service):
 
     hr_ids = {s["doc_id"] for s in call_tool(hr_server, "list_sources", {})["sources"]}
     fin_ids = {s["doc_id"] for s in call_tool(fin_server, "list_sources", {})["sources"]}
-    assert "HR-001" in hr_ids and "HR-001" not in fin_ids
+    assert "hr-leave-policy" in hr_ids and "hr-leave-policy" not in fin_ids
 
     found = call_tool(
-        hr_server, "get_document_section", {"doc_id": "HR-001", "section_id": "annual-leave"}
+        hr_server,
+        "get_document_section",
+        {"doc_id": "hr-leave-policy", "section_id": "annual-leave"},
     )
     assert found["found"] is True
     hidden = call_tool(
-        fin_server, "get_document_section", {"doc_id": "HR-001", "section_id": "annual-leave"}
+        fin_server,
+        "get_document_section",
+        {"doc_id": "hr-leave-policy", "section_id": "annual-leave"},
     )
     assert hidden == {"found": False, "message": "Not found"}
 
@@ -65,7 +69,7 @@ def test_search_returns_citation_fields(service):
     server = create_mcp_server(service, stdio_key=HR_KEY)
     out = call_tool(server, "search_knowledge", {"query": "annual leave days", "top_k": 3})
     first = out["results"][0]
-    assert first["doc_id"] == "HR-001"
+    assert first["doc_id"] == "hr-leave-policy"
     assert {"section", "section_id", "version", "date", "score", "snippet"} <= set(first)
 
 
@@ -125,5 +129,5 @@ def test_http_client_team_comes_from_header(http_server):
                     payload = json.loads(result.content[0].text)
                     return {s["doc_id"] for s in payload["sources"]}
 
-    assert "HR-001" in asyncio.run(list_ids(HR_KEY))
-    assert "HR-001" not in asyncio.run(list_ids(FIN_KEY))
+    assert "hr-leave-policy" in asyncio.run(list_ids(HR_KEY))
+    assert "hr-leave-policy" not in asyncio.run(list_ids(FIN_KEY))

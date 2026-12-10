@@ -8,7 +8,7 @@ from ska.config import REFUSAL_MESSAGE
 from ska.models import Chunk, RetrievedChunk
 from tests.conftest import FakeLLM
 
-LEAVE_Q = "How many days of annual leave do I get?"
+LEAVE_Q = "How many unused annual leave days can be carried over until 31 March?"
 GIBBERISH_Q = "zzzz qqqq xxxx"
 
 
@@ -30,10 +30,10 @@ def test_answers_with_citation_and_metadata(graph_for, hr):
     llm = FakeLLM(answer="Employees receive 24 days of annual leave [S1].")
     result = run(graph_for(llm), hr, LEAVE_Q)
     assert result["status"] == "answered"
-    assert "[HR-001 § Annual Leave]" in result["answer"]
+    assert "[hr-leave-policy § Annual Leave]" in result["answer"]
     (citation,) = result["citations"]
-    assert citation["doc_id"] == "HR-001" and citation["section_id"] == "annual-leave"
-    assert (citation["version"], citation["date"]) == ("2.1", "2026-01-15")
+    assert citation["doc_id"] == "hr-leave-policy" and citation["section_id"] == "annual-leave"
+    assert (citation["version"], citation["date"]) == ("2.0", "2026-01-15")
     assert llm.count(prompts.REWRITE_SYSTEM) == 0
 
 
@@ -84,7 +84,9 @@ def test_borderline_score_defers_to_llm_grader(graph_for, hr):
 
 
 def test_restricted_question_refused_like_an_unanswerable_one(graph_for, finance):
-    restricted = run(graph_for(FakeLLM(grade="NO")), finance, "What are the salary bands for L5?")
+    restricted = run(
+        graph_for(FakeLLM(grade="NO")), finance, "What is the Band C salary range?"
+    )
     unanswerable = run(graph_for(FakeLLM(grade="NO")), finance, GIBBERISH_Q)
     for result in (restricted, unanswerable):
         assert result["status"] == "refused"
@@ -94,9 +96,13 @@ def test_restricted_question_refused_like_an_unanswerable_one(graph_for, finance
 
 def test_llm_never_sees_other_teams_content(graph_for, finance):
     llm = FakeLLM()
-    run(graph_for(llm), finance, "How many days of annual leave and what salary band L5?")
+    run(
+        graph_for(llm),
+        finance,
+        "How many days of annual leave and what is the Band C salary range?",
+    )
     seen = llm.all_text()
-    assert "24 days" not in seen and "125,000" not in seen
+    assert "24 days" not in seen and "130,000" not in seen
 
 
 def test_invalid_citation_label_is_refused(graph_for, hr):
@@ -109,9 +115,25 @@ def test_uncited_answer_is_refused(graph_for, hr):
     assert result["status"] == "refused"
 
 
-def test_model_saying_i_dont_know_is_refused(graph_for, hr):
-    result = run(graph_for(FakeLLM(answer="I don't know")), hr, LEAVE_Q)
+def test_uncited_answer_is_repaired_once(graph_for, hr):
+    llm = FakeLLM(answer="24 days", cited="24 days [S1]")
+    result = run(graph_for(llm), hr, LEAVE_Q)
+    assert result["status"] == "answered" and result["citations"]
+    assert llm.count(prompts.CITE_SYSTEM) == 1
+
+
+@pytest.mark.parametrize(
+    "draft",
+    ["I don't know", REFUSAL_MESSAGE],
+    ids=["short_refusal", "full_refusal"],
+)
+def test_model_saying_i_dont_know_is_refused(graph_for, hr, draft):
+    result = run(graph_for(FakeLLM(answer=draft)), hr, LEAVE_Q)
     assert result["status"] == "refused" and result["answer"] == REFUSAL_MESSAGE
+
+
+def test_answer_prompt_expects_full_refusal_sentence():
+    assert REFUSAL_MESSAGE in prompts.ANSWER_SYSTEM
 
 
 # -- check_citations unit tests ---------------------------------------------

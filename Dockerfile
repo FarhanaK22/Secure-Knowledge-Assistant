@@ -9,13 +9,13 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # CPU-only torch first (avoids multi-GB CUDA wheels), then the pinned rest.
-COPY requirements.txt .
+COPY requirements.txt requirements-dev.txt ./
 RUN pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu \
-    && pip install -r requirements.txt
+    && pip install -r requirements-dev.txt
 
 # Bake the embedding and reranker models into the image so the stack runs
 # without internet access at runtime.
-ARG SKA_EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
+ARG SKA_EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
 ARG SKA_RERANKER_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2
 RUN python -c "from sentence_transformers import SentenceTransformer, CrossEncoder; \
 SentenceTransformer('${SKA_EMBEDDING_MODEL}'); CrossEncoder('${SKA_RERANKER_MODEL}')"
@@ -25,6 +25,10 @@ ENV HF_HUB_OFFLINE=1
 
 COPY src ./src
 COPY scripts ./scripts
+COPY tests ./tests
+COPY sample_docs ./sample_docs
+COPY evaluation ./evaluation
+COPY pyproject.toml ./
 
 # Named volumes are root-owned. The entrypoint fixes that, then drops to ska.
 RUN useradd --create-home --uid 10001 ska \

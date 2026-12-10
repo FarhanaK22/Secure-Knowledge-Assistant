@@ -14,16 +14,16 @@ flowchart TD
     refuse[refuse]
     endNode([end])
     startNode --> route
-    route -->|knowledge question| retrieve
-    route -->|out of scope| refuse
-    retrieve --> grade
-    grade -->|relevant| generate
-    grade -->|weak, first try| rewrite
-    grade -->|weak, already rewritten| refuse
-    rewrite --> retrieve
-    generate --> cite_check
     cite_check -->|citations valid| endNode
     cite_check -->|missing or invalid citation| refuse
+    generate --> cite_check
+    grade -->|relevant| generate
+    grade -->|weak, already rewritten| refuse
+    grade -->|weak, first try| rewrite
+    retrieve --> grade
+    rewrite --> retrieve
+    route -->|out of scope| refuse
+    route -->|knowledge question| retrieve
     refuse --> endNode
 ```
 

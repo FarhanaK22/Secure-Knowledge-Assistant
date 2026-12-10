@@ -49,7 +49,7 @@ def create_mcp_server(
         return service.authenticate(raw_key, tool)
 
     @mcp.tool()
-    def search_knowledge(query: str, ctx: Context, top_k: int = 5) -> dict:
+    def search_knowledge(query: str, ctx: Context, top_k: int = 3) -> dict:
         """Search the company knowledge base. Returns ranked snippets with the
         document, section, version and date to cite. Only content the caller's
         team may see is searched."""

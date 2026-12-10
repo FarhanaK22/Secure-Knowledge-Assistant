@@ -58,6 +58,40 @@ class KeyStore:
         return cls(records)
 
     @classmethod
+    def open_sqlite(cls, path: Path, *, seed_demo: bool = True) -> "KeyStore":
+        """Load the key registry from SQLite, seeding local demo keys if empty."""
+        from ska.database.connection import connect
+        from ska.security.demo_keys import DEMO_KEYS
+
+        conn = connect(path)
+        try:
+            count = conn.execute("SELECT COUNT(*) AS n FROM api_keys").fetchone()["n"]
+            if count == 0 and seed_demo:
+                conn.executemany(
+                    "INSERT INTO api_keys (key_id, team, sha256) VALUES (?, ?, ?)",
+                    [
+                        (key_id, normalise_team(team), hash_key(raw))
+                        for key_id, team, raw in DEMO_KEYS
+                    ],
+                )
+                conn.commit()
+            rows = conn.execute(
+                "SELECT key_id, team, sha256 FROM api_keys ORDER BY key_id"
+            ).fetchall()
+        finally:
+            conn.close()
+        return cls(
+            [
+                _KeyRecord(
+                    key_id=str(row["key_id"]),
+                    team=normalise_team(str(row["team"])),
+                    sha256=str(row["sha256"]).strip().lower(),
+                )
+                for row in rows
+            ]
+        )
+
+    @classmethod
     def from_hashes(cls, entries: list[tuple[str, str, str]]) -> "KeyStore":
         """Build from ``(key_id, team, sha256)`` tuples (used by tests)."""
         return cls([_KeyRecord(k, normalise_team(t), h) for k, t, h in entries])

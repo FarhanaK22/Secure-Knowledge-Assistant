@@ -14,7 +14,7 @@ from ska.ingest.loader import (
 )
 from ska.ingest.sanitize import strip_injections
 
-USER_DOCS = Path(__file__).resolve().parents[1] / "docs"
+USER_DOCS = Path(__file__).resolve().parents[1] / "sample_docs"
 
 
 def write(path: Path, doc_id: str, team="hr", version="1.0", status="current", body="## A\n\ntext\n"):
@@ -77,9 +77,18 @@ def test_missing_front_matter_field_is_rejected(tmp_path):
         load_front_matter_docs(tmp_path)
 
 
-def test_manifest_takes_priority_when_present(settings):
-    docs = load_documents(settings.manifest_path, settings.docs_dir)
-    assert len(docs) == 12  # the sample manifest, not a front-matter scan
+def test_manifest_takes_priority_when_present(tmp_path):
+    write(tmp_path / "ignored.md", "ignored")
+    (tmp_path / "manifest-only.md").write_text("# Only\n\nbody\n", encoding="utf-8")
+    manifest = tmp_path / "manifest.yaml"
+    manifest.write_text(
+        "documents:\n"
+        "  - {file: manifest-only.md, doc_id: M-1, title: T, team: hr, "
+        "version: '1', date: 2026-01-01}\n",
+        encoding="utf-8",
+    )
+    docs = load_documents(manifest, tmp_path)
+    assert len(docs) == 1 and docs[0].doc_id == "M-1"
 
 
 def test_chunks_do_not_contain_front_matter(tmp_path):
@@ -109,7 +118,7 @@ def test_strip_injections_leaves_normal_text_alone():
     assert strip_injections(text) == (text, [])
 
 
-# -- the real documents in docs/ ----------------------------------------------
+# -- the real documents in sample_docs/ ---------------------------------------
 
 
 @pytest.fixture(scope="module")
@@ -117,10 +126,12 @@ def chunks():
     return collect_chunks(USER_DOCS / "manifest.yaml", USER_DOCS)
 
 
-@pytest.mark.skipif(not (USER_DOCS / "employee_handbook.md").exists(), reason="docs/ not present")
+@pytest.mark.skipif(
+    not (USER_DOCS / "employee_handbook.md").exists(), reason="sample_docs/ not present"
+)
 class TestRealDocs:
-    def test_ten_current_documents_are_indexed(self, chunks):
-        assert len({c.doc_id for c in chunks}) == 10
+    def test_current_documents_are_indexed(self, chunks):
+        assert len({c.doc_id for c in chunks}) == 11
         assert {c.team for c in chunks} == {"general", "hr", "finance"}
 
     def test_old_leave_policy_is_not_indexed(self, chunks):

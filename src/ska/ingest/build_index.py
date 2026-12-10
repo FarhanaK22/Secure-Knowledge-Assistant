@@ -12,7 +12,7 @@ from pathlib import Path
 from ska.backends import Embedder, build_embedder
 from ska.config import Settings
 from ska.ingest.chunker import chunk_document
-from ska.ingest.loader import load_documents, split_front_matter
+from ska.ingest.loader import load_documents, read_document_text, split_front_matter
 from ska.ingest.sanitize import strip_injections
 from ska.models import Chunk
 from ska.retrieval.store import VectorStore
@@ -23,7 +23,7 @@ log = logging.getLogger("ska.ingest")
 def collect_chunks(manifest_path: Path, docs_dir: Path) -> list[Chunk]:
     chunks: list[Chunk] = []
     for doc in load_documents(manifest_path, docs_dir):
-        _, body = split_front_matter(Path(doc.path).read_text(encoding="utf-8"))
+        _, body = split_front_matter(read_document_text(Path(doc.path)))
         body, removed = strip_injections(body)
         for paragraph in removed:
             log.warning(

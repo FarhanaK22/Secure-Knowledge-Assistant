@@ -76,7 +76,7 @@ class KnowledgeService:
             self._log(principal, "ask", question, outcome, started)
 
     def search_knowledge(
-        self, principal: Principal, query: str, top_k: int = 5
+        self, principal: Principal, query: str, top_k: int = 3
     ) -> dict:
         started = time.perf_counter()
         query = (query or "").strip()[:MAX_QUESTION_CHARS]
@@ -152,6 +152,28 @@ class KnowledgeService:
             }
         finally:
             self._log(principal, "list_sources", "", outcome, started)
+
+    def document_sections(self, principal: Principal, document_id: str) -> dict:
+        """Sections of one visible document, or the generic not-found reply."""
+        started = time.perf_counter()
+        document_id = str(document_id)[:MAX_ID_CHARS]
+        outcome = audit.ERROR
+        try:
+            for doc in self.retriever.list_documents(principal):
+                if doc.doc_id == document_id:
+                    outcome = audit.FOUND
+                    return {
+                        "found": True,
+                        "document_id": doc.doc_id,
+                        "document": doc.title,
+                        "version": doc.version,
+                        "effective_date": doc.date,
+                        "sections": doc.sections,
+                    }
+            outcome = audit.NOT_FOUND
+            return dict(NOT_FOUND)
+        finally:
+            self._log(principal, "document_sections", document_id, outcome, started)
 
     # -- helpers ------------------------------------------------------------
 

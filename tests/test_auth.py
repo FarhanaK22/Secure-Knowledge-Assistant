@@ -49,6 +49,14 @@ def test_malformed_hash_does_not_crash(tmp_path):
         store.authenticate(HR_KEY)
 
 
+def test_named_test_keys_map_to_teams(tmp_path):
+    store = KeyStore.open_sqlite(tmp_path / "keys.sqlite", seed_demo=True)
+    assert store.authenticate("hr_key").team == "hr"
+    assert store.authenticate("finance_key").team == "finance"
+    assert store.authenticate("general_key").team == "general"
+    assert store.authenticate("hr_key").key_id == "hr_key"
+
+
 def test_extract_key_from_headers():
     assert extract_key({"x-api-key": " abc "}) == "abc"
     assert extract_key({"authorization": "Bearer tok"}) == "tok"

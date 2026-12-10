@@ -1,18 +1,28 @@
 # Start everything with: docker compose up --build
-# Prerequisite: data/api_keys.yaml (see README, "Create API keys").
+# Tests (no host Python packages): docker compose --profile test run --rm --build test
+# Demo API keys are created in SQLite on first start when data/api_keys.yaml is absent.
 
 x-ska-env: &ska-env
-  # Indexes ./docs (mounted below). Set SKA_DOCS_DIR in .env to use another folder.
+  # Indexes ./sample_docs (mounted as /app/docs below).
   SKA_DOCS_DIR: /app/docs
   SKA_KEYS_FILE: /app/data/api_keys.yaml
   SKA_CHROMA_DIR: /app/storage/chroma
   SKA_AUDIT_LOG: /app/logs/audit.jsonl
+  SKA_SQLITE_PATH: /app/storage/ska.sqlite
   OLLAMA_BASE_URL: http://ollama:11434
-  SKA_LLM_MODEL: ${SKA_LLM_MODEL:-gemma4:e2b}
+  # qwen2.5:3b is Qwen2.5 3B Instruct. Ollama is only on the Compose network.
+  SKA_LLM_MODEL: ${SKA_LLM_MODEL:-qwen2.5:3b}
+  SKA_EMBEDDING_MODEL: sentence-transformers/all-MiniLM-L6-v2
+  SKA_RERANKER_MODEL: cross-encoder/ms-marco-MiniLM-L-6-v2
+  SKA_CANDIDATES: "20"
+  SKA_TOP_K: "5"
+  SKA_CITE_FALLBACK: "1"
 
 services:
   ollama:
+    # qwen2.5:3b needs a current Ollama server; 0.13.x returns manifest 412.
     image: ollama/ollama:latest
+    pull_policy: always
     restart: unless-stopped
     volumes:
       - ollama_models:/root/.ollama
@@ -26,12 +36,13 @@ services:
   # One-shot job: downloads the LLM into the ollama volume.
   ollama-pull:
     image: ollama/ollama:latest
+    pull_policy: always
     depends_on:
       ollama:
         condition: service_healthy
     environment:
       OLLAMA_HOST: http://ollama:11434
-    entrypoint: ["ollama", "pull", "${SKA_LLM_MODEL:-gemma4:e2b}"]
+    entrypoint: ["ollama", "pull", "${SKA_LLM_MODEL:-qwen2.5:3b}"]
     restart: "no"
     healthcheck:
       disable: true
@@ -39,11 +50,11 @@ services:
   # One-shot job: chunks, embeds and indexes the documents.
   ingest:
     build: .
+    image: secure-knowledge-assistant:0.1.0
     command: ["python", "-m", "ska.ingest.build_index"]
     environment: *ska-env
     volumes:
-      - ./docs:/app/docs:ro
-      - ./data:/app/data:ro
+      - ./sample_docs:/app/docs:ro
       - chroma_data:/app/storage
     restart: "no"
     healthcheck:
@@ -52,6 +63,7 @@ services:
   # REST API (POST /ask) and MCP over streamable HTTP (/mcp) in one process.
   api:
     build: .
+    image: secure-knowledge-assistant:0.1.0
     restart: unless-stopped
     depends_on:
       ingest:
@@ -61,11 +73,33 @@ services:
     environment: *ska-env
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 90s
     volumes:
-      - ./docs:/app/docs:ro
+      - ./sample_docs:/app/docs:ro
       - ./data:/app/data:ro
       - chroma_data:/app/storage
       - audit_logs:/app/logs
+
+  # Pytest inside the app image. Dependencies stay in the image, not on the host.
+  test:
+    profiles: ["test"]
+    build: .
+    image: secure-knowledge-assistant:0.1.0
+    entrypoint: ["python", "-m", "pytest"]
+    command: ["-q", "--tb=short", "-p", "no:cacheprovider"]
+    working_dir: /app
+    environment:
+      PYTHONPATH: /app/src
+      SKA_MODEL_BACKEND: fake
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - .:/app
+    restart: "no"
 
 volumes:
   ollama_models:

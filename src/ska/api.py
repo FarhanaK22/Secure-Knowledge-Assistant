@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from ska.mcp_server import ApiKeyMiddleware, create_mcp_server
@@ -27,12 +29,17 @@ class AskRequest(BaseModel):
 
 
 class Citation(BaseModel):
+    document: str
+    document_id: str
     doc_id: str
     doc_title: str
     section_id: str
     section: str
     version: str
     date: str
+
+
+_UI = Path(__file__).resolve().parent / "static" / "index.html"
 
 
 class AskResponse(BaseModel):
@@ -80,6 +87,10 @@ def create_app(service: KnowledgeService | None = None) -> FastAPI:
     def health() -> dict:
         return {"status": "ok"}
 
+    @app.get("/")
+    def ui():
+        return FileResponse(_UI, media_type="text/html")
+
     @app.post("/ask", response_model=AskResponse)
     def ask(body: AskRequest, principal: Principal = Depends(current_principal)) -> dict:
         try:
@@ -88,6 +99,17 @@ def create_app(service: KnowledgeService | None = None) -> FastAPI:
             log.exception("ask failed")
             raise HTTPException(status_code=503, detail="Assistant temporarily unavailable")
 
-    # Mounted last so /ask and /health match first; everything else is MCP.
+    @app.get("/sources")
+    def sources(principal: Principal = Depends(current_principal)) -> dict:
+        return svc.list_sources(principal)
+
+    @app.get("/documents/{document_id}/sections")
+    def document_sections(
+        document_id: str, principal: Principal = Depends(current_principal)
+    ) -> dict:
+        # Missing and restricted documents share this body.
+        return svc.document_sections(principal, document_id)
+
+    # Mounted last so the routes above match first; everything else is MCP.
     app.mount("/", mcp_app)
     return app

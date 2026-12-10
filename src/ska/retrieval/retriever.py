@@ -16,7 +16,7 @@ class SecureRetriever:
         store: VectorStore,
         embedder: Embedder,
         reranker: Reranker,
-        candidates: int = 20,
+        candidates: int = 10,
     ) -> None:
         self._store = store
         self._embedder = embedder
@@ -24,12 +24,15 @@ class SecureRetriever:
         self._candidates = candidates
 
     def search(
-        self, principal: Principal, query: str, top_k: int = 5
+        self, principal: Principal, query: str, top_k: int = 3
     ) -> list[RetrievedChunk]:
         allowed = allowed_teams(principal)
+        # Pull a candidate pool first (default 10), then rerank. The pool is
+        # never smaller than the number of hits the caller asked to keep.
+        pool = max(self._candidates, top_k)
         # 1. The team filter is applied inside the vector query, before ranking.
         candidates = self._store.query(
-            self._embedder.embed_query(query), allowed, self._candidates
+            self._embedder.embed_query(query), allowed, pool
         )
         # 2. Defence in depth: drop anything not visible, even if the store erred.
         candidates = [c for c in candidates if can_view(principal, c.team)]
@@ -41,7 +44,16 @@ class SecureRetriever:
             key=lambda r: r.score,
             reverse=True,
         )
-        return ranked[: max(top_k, 0)]
+        # One hit per section. Only current document versions are indexed.
+        unique: list[RetrievedChunk] = []
+        seen: set[tuple[str, str]] = set()
+        for item in ranked:
+            key = (item.chunk.doc_id, item.chunk.section_id)
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(item)
+        return unique[: max(top_k, 0)]
 
     def get_section(
         self, principal: Principal, doc_id: str, section_id: str

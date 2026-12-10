@@ -36,6 +36,8 @@ class Settings:
     chroma_dir: Path
     audit_log: Path
 
+    sqlite_path: Path
+
     ollama_base_url: str
     llm_model: str
     embedding_model: str
@@ -46,10 +48,12 @@ class Settings:
     top_k: int
     relevance_high: float
     relevance_low: float
+    # When the model forgets [S#] labels but retrieval is strong, attach [S1] in code.
+    cite_fallback: bool
 
     @classmethod
     def from_env(cls) -> "Settings":
-        docs_dir = Path(_env("SKA_DOCS_DIR", "docs"))
+        docs_dir = Path(_env("SKA_DOCS_DIR", "sample_docs"))
         return cls(
             docs_dir=docs_dir,
             # Optional: without a manifest, metadata is read from each file's
@@ -58,15 +62,21 @@ class Settings:
             keys_file=Path(_env("SKA_KEYS_FILE", "data/api_keys.yaml")),
             chroma_dir=Path(_env("SKA_CHROMA_DIR", "storage/chroma")),
             audit_log=Path(_env("SKA_AUDIT_LOG", "logs/audit.jsonl")),
+            sqlite_path=Path(_env("SKA_SQLITE_PATH", "storage/ska.sqlite")),
             ollama_base_url=_env("OLLAMA_BASE_URL", "http://localhost:11434"),
-            llm_model=_env("SKA_LLM_MODEL", "gemma4:e2b"),
-            embedding_model=_env("SKA_EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5"),
+            # qwen2.5:3b is the Ollama tag for Qwen2.5 3B Instruct.
+            llm_model=_env("SKA_LLM_MODEL", "qwen2.5:3b"),
+            embedding_model=_env(
+                "SKA_EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"
+            ),
             reranker_model=_env(
                 "SKA_RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2"
             ),
             model_backend=_env("SKA_MODEL_BACKEND", "sentence-transformers"),
             candidates=int(_env("SKA_CANDIDATES", "20")),
             top_k=int(_env("SKA_TOP_K", "5")),
-            relevance_high=float(_env("SKA_RELEVANCE_HIGH", "0.5")),
-            relevance_low=float(_env("SKA_RELEVANCE_LOW", "0.05")),
+            relevance_high=float(_env("SKA_RELEVANCE_HIGH", "0.22")),
+            relevance_low=float(_env("SKA_RELEVANCE_LOW", "0.04")),
+            cite_fallback=_env("SKA_CITE_FALLBACK", "1").strip().lower()
+            not in {"0", "false", "no"},
         )

@@ -13,6 +13,8 @@ class DocumentMeta:
     version: str
     date: str
     path: str  # absolute path of the source file
+    access_level: str = "restricted"  # derived from team; never taken from the caller
+    source_file: str = ""
 
 
 @dataclass(frozen=True)
@@ -28,6 +30,8 @@ class Chunk:
     version: str
     date: str
     chunk_index: int = 0
+    access_level: str = "restricted"
+    source_file: str = ""
 
     def embedding_text(self) -> str:
         """Text that is embedded: section context improves recall."""

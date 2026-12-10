@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from ska.agent.graph import build_graph
 from ska.agent.llm import build_llm
 from ska.audit import AuditLogger
@@ -26,15 +28,19 @@ def build_service(settings: Settings | None = None) -> KnowledgeService:
         build_reranker(settings),
         candidates=settings.candidates,
     )
-    if not settings.keys_file.is_file():
+    if settings.keys_file.is_file():
+        keystore = KeyStore.from_file(settings.keys_file)
+    elif os.environ.get("SKA_DISABLE_DEMO_KEYS") == "1":
         raise RuntimeError(
             f"API key file {settings.keys_file} not found. Create one with "
             "`python scripts/generate_api_key.py <key_id> <team>`."
         )
+    else:
+        keystore = KeyStore.open_sqlite(settings.sqlite_path, seed_demo=True)
     return KnowledgeService(
         settings=settings,
-        keystore=KeyStore.from_file(settings.keys_file),
+        keystore=keystore,
         retriever=retriever,
         graph=build_graph(retriever, build_llm(settings), settings),
-        audit_log=AuditLogger(settings.audit_log),
+        audit_log=AuditLogger(settings.audit_log, settings.sqlite_path),
     )

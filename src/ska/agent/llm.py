@@ -17,7 +17,13 @@ class OllamaLLM:
     def __init__(self, model: str, base_url: str) -> None:
         from langchain_ollama import ChatOllama
 
-        self._chat = ChatOllama(model=model, base_url=base_url, temperature=0)
+        self._chat = ChatOllama(
+            model=model,
+            base_url=base_url,
+            temperature=0,
+            num_ctx=8192,
+            num_predict=384,
+        )
 
     def complete(self, system: str, user: str) -> str:
         response = self._chat.invoke([("system", system), ("human", user)])

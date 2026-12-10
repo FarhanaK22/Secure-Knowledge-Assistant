@@ -92,6 +92,8 @@ def chunk_document(doc: DocumentMeta, markdown: str) -> list[Chunk]:
                     version=doc.version,
                     date=doc.date,
                     chunk_index=index,
+                    access_level=doc.access_level,
+                    source_file=doc.source_file,
                 )
             )
     return chunks

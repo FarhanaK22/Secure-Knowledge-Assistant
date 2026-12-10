@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Secure Knowledge Assistant</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f1ea;
+      --ink: #1c1915;
+      --muted: #5c564c;
+      --panel: #fffdf8;
+      --line: #e2d9cc;
+      --accent: #1f4d3a;
+      --accent-2: #c4a574;
+      --danger: #8c2f2f;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Georgia, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    header {
+      padding: 1.25rem 1.5rem;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+    }
+    header h1 { margin: 0; font-size: 1.25rem; font-weight: 650; }
+    header p { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.92rem; }
+    main { max-width: 860px; margin: 0 auto; padding: 1.25rem; }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 0.3rem; }
+    input[type="password"], textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--ink);
+      border-radius: 8px;
+      padding: 0.7rem 0.8rem;
+      font: inherit;
+    }
+    textarea { min-height: 88px; resize: vertical; }
+    .row { display: flex; gap: 0.75rem; align-items: center; margin-top: 0.75rem; }
+    button {
+      background: var(--accent);
+      color: white;
+      border: 0;
+      border-radius: 8px;
+      padding: 0.7rem 1.1rem;
+      font: inherit;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.6; cursor: progress; }
+    .spinner {
+      width: 1rem; height: 1rem; border-radius: 50%;
+      border: 2px solid var(--line); border-top-color: var(--accent);
+      animation: spin 0.8s linear infinite; display: none;
+    }
+    .spinner.on { display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #log { display: flex; flex-direction: column; gap: 0.85rem; margin: 1.25rem 0; }
+    .bubble { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 0.9rem 1rem; }
+    .bubble.user { border-left: 4px solid var(--accent-2); }
+    .bubble.assistant { border-left: 4px solid var(--accent); }
+    .who { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+    .answer { white-space: pre-wrap; margin-top: 0.35rem; }
+    .cites { margin: 0.6rem 0 0; padding: 0; list-style: none; }
+    .cites li { font-size: 0.88rem; color: var(--muted); margin-top: 0.25rem; }
+    .error { color: var(--danger); background: #fbeeee; border: 1px solid #f0d0d0; padding: 0.7rem 0.8rem; border-radius: 8px; }
+    footer { color: var(--muted); font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Secure Knowledge Assistant</h1>
+    <p>Answers come only from documents your API key is allowed to read. The team is taken from the key, not from the question.</p>
+  </header>
+  <main>
+    <label for="key">API key</label>
+    <input id="key" type="password" autocomplete="off" placeholder="Paste a local demo key" />
+    <div style="height: 0.8rem"></div>
+    <label for="question">Question</label>
+    <textarea id="question" placeholder="How many days of annual leave do full-time employees get?"></textarea>
+    <div class="row">
+      <button id="send" type="button">Ask</button>
+      <span id="spin" class="spinner" aria-hidden="true"></span>
+      <span id="status" style="color: var(--muted); font-size: 0.88rem"></span>
+    </div>
+    <div id="error" class="error" hidden></div>
+    <div id="log" aria-live="polite"></div>
+    <footer>Demo keys are for this machine only. Do not paste a production credential.</footer>
+  </main>
+  <script>
+    const keyEl = document.getElementById("key");
+    const questionEl = document.getElementById("question");
+    const send = document.getElementById("send");
+    const spin = document.getElementById("spin");
+    const statusEl = document.getElementById("status");
+    const errorEl = document.getElementById("error");
+    const log = document.getElementById("log");
+    const saved = sessionStorage.getItem("ska-api-key");
+    if (saved) keyEl.value = saved;
+
+    function citeLine(c) {
+      const name = c.document || c.doc_title || "Document";
+      const section = c.section || "Section";
+      const version = c.version || "";
+      return `${name} · ${section} · version ${version}`;
+    }
+
+    function addBubble(role, text, citations) {
+      const wrap = document.createElement("article");
+      wrap.className = "bubble " + role;
+      const who = document.createElement("div");
+      who.className = "who";
+      who.textContent = role === "user" ? "You" : "Assistant";
+      const body = document.createElement("div");
+      body.className = "answer";
+      body.textContent = text;
+      wrap.append(who, body);
+      if (citations && citations.length) {
+        const list = document.createElement("ul");
+        list.className = "cites";
+        citations.forEach((c) => {
+          const li = document.createElement("li");
+          li.textContent = citeLine(c);
+          list.append(li);
+        });
+        wrap.append(list);
+      }
+      log.prepend(wrap);
+    }
+
+    async function ask() {
+      errorEl.hidden = true;
+      const key = keyEl.value.trim();
+      const question = questionEl.value.trim();
+      if (!key || !question) {
+        errorEl.hidden = false;
+        errorEl.textContent = "Enter an API key and a question.";
+        return;
+      }
+      sessionStorage.setItem("ska-api-key", key);
+      send.disabled = true;
+      spin.classList.add("on");
+      statusEl.textContent = "Searching authorised documents…";
+      addBubble("user", question, null);
+      try {
+        const response = await fetch("/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-API-Key": key },
+          body: JSON.stringify({ question })
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const detail = payload.detail || "The request failed.";
+          errorEl.hidden = false;
+          errorEl.textContent = typeof detail === "string" ? detail : "The request failed.";
+          statusEl.textContent = "";
+          return;
+        }
+        addBubble("assistant", payload.answer || "", payload.citations || []);
+        statusEl.textContent = payload.status || "";
+        questionEl.value = "";
+      } catch (err) {
+        errorEl.hidden = false;
+        errorEl.textContent = "The assistant could not be reached.";
+        statusEl.textContent = "";
+      } finally {
+        send.disabled = false;
+        spin.classList.remove("on");
+      }
+    }
+
+    send.addEventListener("click", ask);
+    questionEl.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) ask();
+    });
+  </script>
+</body>
+</html>

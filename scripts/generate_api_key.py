@@ -22,7 +22,7 @@ from ska.security.auth import generate_key, hash_key  # noqa: E402
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("key_id", help="label used in audit logs, e.g. hr-alice")
-    parser.add_argument("team", help="hr | finance | engineering | general")
+    parser.add_argument("team", help="hr | finance | general")
     parser.add_argument("--file", default="data/api_keys.yaml")
     args = parser.parse_args()
 

@@ -31,6 +31,8 @@ def _to_metadata(chunk: Chunk) -> dict:
         "version": chunk.version,
         "date": chunk.date,
         "chunk_index": chunk.chunk_index,
+        "access_level": chunk.access_level,
+        "source_file": chunk.source_file,
     }
 
 
@@ -47,6 +49,8 @@ def _to_chunk(chunk_id: str, text: str, meta: dict) -> Chunk:
         version=meta["version"],
         date=meta["date"],
         chunk_index=int(meta.get("chunk_index", 0)),
+        access_level=str(meta.get("access_level") or ""),
+        source_file=str(meta.get("source_file") or ""),
     )
 
 
