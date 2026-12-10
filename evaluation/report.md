@@ -1,6 +1,6 @@
 # Evaluation report
 
-Measured at 2026-12-10 08:44 UTC by `python evaluation/evaluate.py`.
+Measured at 2026-12-10 14:09 UTC by `python evaluation/evaluate.py`.
 
 This file is generated from that run. Scores below are the numbers the script computed. They are not hand-written.
 
@@ -39,9 +39,9 @@ Indexed chunks: 238. Labelled questions: 34. Retrieval questions: 22. Access-con
 |---|---|
 | Recall@5 | 100.0% (22 / 22) |
 | Precision@5 | 20.0% |
-| Mean Reciprocal Rank | 0.977 |
-| Answer accuracy | 28 / 33 (84.8%) |
-| Citation accuracy | 28 / 33 (84.8%) |
+| Mean Reciprocal Rank | 1.000 |
+| Answer accuracy | 31 / 33 (93.9%) |
+| Citation accuracy | 31 / 33 (93.9%) |
 | Access-control accuracy | 100.0% (9 / 9) |
 | Version-aware retrieval | 1 / 1 |
 
@@ -66,7 +66,7 @@ Indexed chunks: 238. Labelled questions: 34. Retrieval questions: 22. Access-con
 | PUB-02 | hr | all-it-security-handbook / all-employee-handbook | 1 |
 | PUB-03 | finance | all-office-holiday-list / all-employee-handbook | 1 |
 | PUB-04 | general | all-office-holiday-list | 1 |
-| PUB-05 | general | all-code-of-conduct | 2 |
+| PUB-05 | general | all-code-of-conduct / all-employee-handbook | 1 |
 | PUB-06 | hr | all-code-of-conduct | 1 |
 | PUB-07 | general | all-incident-runbook | 1 |
 | PUB-08 | finance | all-incident-runbook | 1 |
